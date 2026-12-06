@@ -61,14 +61,14 @@ ns.buttons = buttons
 ns.menus = {}
 
 -- Bar order. Keys double as button name parts and option keys.
--- Buffs sits last, at the top of the ring, so its long menu has room; Summoning (no menu) takes its old spot.
-local ORDER = { "Book", "Healthstone", "Soulstone", "WeaponStone", "Curses", "Banes", "Ritual", "LifeTap", "Control", "Demons", "Mount", "Buffs" }
+-- Buffs sits last, at the top of the ring, so its long menu (which holds Summoning) has room.
+local ORDER = { "Book", "Healthstone", "Soulstone", "WeaponStone", "Curses", "Banes", "LifeTap", "Control", "Demons", "Mount", "Buffs" }
 ns.buttonOrder = ORDER
 
 ns.buttonTitles = {
 	Book = "Grimoire (Soul Shards)", Healthstone = "Healthstone", Soulstone = "Soulstone",
 	WeaponStone = "Weapon Stone", Curses = "Curses", Banes = "Banes", Buffs = "Buffs", LifeTap = "Life Tap",
-	Control = "Crowd Control", Demons = "Demons", Mount = "Mount", Ritual = "Summoning",
+	Control = "Crowd Control", Demons = "Demons", Mount = "Mount",
 }
 
 -- Helpers -----------------------------------------------------------------------
@@ -252,14 +252,25 @@ local function CreateMenu(key, entries, mode, opts)
 			if btn.spellID then GameTooltip:SetSpellByID(btn.spellID) end
 			AddShardLine(entry.shard)
 			GameTooltip:AddLine(" ")
-			if mode == "default" then
+			if entry.ritual and not entry.portal then
+				AddHint("Click: Ritual of Summoning on your target")
+				if ns.db.summonAnnounce then AddHint("Announces the summon to your group") end
+			elseif entry.noDefault then
+				AddHint("Click: cast")
+			elseif mode == "default" then
 				AddHint("Left-click: cast and make it the default")
 				AddHint("Right-click: cast once, keep the default")
 			end
-			if opts.demon and ns.hasFelDomination then AddHint("Shift-click: Fel Domination first") end
+			if opts.demon and not entry.subjugate and ns.hasFelDomination then AddHint("Shift-click: Fel Domination first") end
 			GameTooltip:Show()
 		end)
-		if mode == "default" then
+		if entry.ritual then
+			-- Both edges: the cast fires on key-down or key-up depending on ActionButtonUseKeyDown.
+			b:SetScript("PreClick", function()
+				if ns.NoteRitualClick then ns:NoteRitualClick(ns.SafeUnitName("target"), entry.portal) end
+			end)
+		end
+		if mode == "default" and not entry.noDefault then
 			b:SetScript("PostClick", function(btn, button, down)
 				if down or button ~= "LeftButton" then return end -- right-click: cast once, default unchanged
 				ns.db.defaults[key] = btn.index
@@ -281,10 +292,10 @@ end
 local function MenuDefault(main)
 	local pick = ns.db.defaults[main.key]
 	local entry = pick and main.entries[pick]
-	local spell = entry and ns.BestSpell(entry)
+	local spell = entry and not entry.noDefault and ns.BestSpell(entry)
 	if spell then return spell, entry end
 	for _, e in ipairs(main.entries) do
-		spell = ns.BestSpell(e)
+		spell = not e.noDefault and ns.BestSpell(e)
 		if spell then return spell, e end
 	end
 end
@@ -590,8 +601,20 @@ function ns:CreateBar()
 	local curses = CreateMenu("Curses", ns.Data.curses, "default")
 	local banes = CreateMenu("Banes", ns.Data.banes, "default")
 	local buffs = CreateMenu("Buffs", ns.Data.buffs, "default")
-	local control = CreateMenu("Control", ns.Data.control, "default")
-	local demons = CreateMenu("Demons", ns.Data.demons, "default", { demon = true })
+	-- Subjugate Demon moves from Crowd Control to the Demons menu. ns.Data.control keeps it,
+	-- since Timers.lua reads its durations from there.
+	local controlEntries, demonEntries, subjugate = {}, {}, nil
+	for _, entry in ipairs(ns.Data.control) do
+		if entry.subjugate then
+			subjugate = setmetatable({ noDefault = true }, { __index = entry }) -- cast once, never the default
+		else
+			table.insert(controlEntries, entry)
+		end
+	end
+	for _, entry in ipairs(ns.Data.demons) do table.insert(demonEntries, entry) end
+	if subjugate then table.insert(demonEntries, subjugate) end
+	local control = CreateMenu("Control", controlEntries, "default")
+	local demons = CreateMenu("Demons", demonEntries, "default", { demon = true })
 	-- Every menu: left-click casts the default, right-click picks another.
 	for _, main in ipairs({ curses, banes, buffs, control, demons }) do
 		main:SetScript("OnEnter", function(btn)
@@ -659,28 +682,16 @@ function ns:CreateBar()
 	local mount = CreateButton("Mount", "SecureActionButtonTemplate")
 	mount.title = "Mount"
 	mount:SetAttribute("type", "spell")
+	-- Journal mounts (Forever's Felsteed) are summoned here; the secure type is then NOOP.
+	-- One edge only, matching ActionButtonUseKeyDown, so it doesn't mount then dismount.
+	mount:SetScript("PostClick", function(btn, _, down)
+		if not btn.journalID or InCombatLockdown() then return end
+		if (down and true or false) ~= GetCVarBool("ActionButtonUseKeyDown") then return end
+		C_MountJournal.SummonByID(btn.journalID)
+	end)
 	mount:SetScript("OnEnter", function(btn)
 		TooltipAnchor(btn)
 		if btn.spellID then GameTooltip:SetSpellByID(btn.spellID) else GameTooltip:AddLine("Mount") end
-		GameTooltip:Show()
-	end)
-
-	-- Ritual of Summoning (left) / Portal of Summoning (right)
-	local rs = CreateButton("Ritual", "SecureActionButtonTemplate")
-	rs.title = "Summoning"
-	rs:SetAttribute("type", "spell")
-	rs:SetAttribute("spell1", ns.Data.ritualOfSummoning)
-	rs:SetScript("PreClick", function(_, mouse, down)
-		if ns.NoteRitualClick then ns:NoteRitualClick(ns.SafeUnitName("target"), mouse == "RightButton") end
-	end)
-	rs:SetScript("OnEnter", function(btn)
-		TooltipAnchor(btn)
-		GameTooltip:SetSpellByID(ns.Data.ritualOfSummoning)
-		AddShardLine(true)
-		GameTooltip:AddLine(" ")
-		AddHint("Left-click: Ritual of Summoning on your target")
-		if ns.hasPortal then AddHint("Right-click: Portal of Summoning") end
-		if ns.db.summonAnnounce then AddHint("Announces the summon to your group") end
 		GameTooltip:Show()
 	end)
 
@@ -721,9 +732,9 @@ local function SetStoneAction(btn, suffix, family)
 	end
 end
 
-local function DemonMacro(spellID)
+local function DemonMacro(spellID, entry)
 	local summon = C_Spell.GetSpellName(spellID)
-	if ns.hasFelDomination then
+	if ns.hasFelDomination and not (entry and entry.subjugate) then
 		return ("/cast [mod:shift] %s\n/cast %s"):format(C_Spell.GetSpellName(ns.Data.felDomination), summon)
 	end
 	return "/cast " .. summon
@@ -736,7 +747,6 @@ local function IsVisible(key)
 	if key == "WeaponStone" then return ns.known.firestone ~= nil or ns.known.spellstone ~= nil end
 	if key == "Mount" then return buttons.Mount.spellID ~= nil end
 	if key == "LifeTap" then return buttons.LifeTap.spellID ~= nil end
-	if key == "Ritual" then return ns.hasRitual end
 	local main = ns.menus[key]
 	return main and KnownCount(main) > 0
 end
@@ -857,7 +867,7 @@ function ns:UpdateSecure()
 			local spell = ns.BestSpell(b.entry)
 			b.spellID = spell
 			if key == "Demons" then
-				b:SetAttribute("macrotext", spell and DemonMacro(spell) or nil)
+				b:SetAttribute("macrotext", spell and DemonMacro(spell, b.entry) or nil)
 			else
 				b:SetAttribute("spell", spell)
 			end
@@ -875,19 +885,15 @@ function ns:UpdateSecure()
 		end
 	end
 
-	local mount
-	for _, id in ipairs(ns.Data.mounts) do
-		if ns.IsKnown(id) then mount = id break end
-	end
+	local mount = ns.mount
 	buttons.Mount.spellID = mount
-	buttons.Mount:SetAttribute("spell", mount)
+	buttons.Mount.journalID = ns.mountJournalID
+	buttons.Mount:SetAttribute("type", ns.mountJournalID and NOOP or "spell")
+	buttons.Mount:SetAttribute("spell", not ns.mountJournalID and mount or nil)
 
 	local tap = ns.BestSpell({ ranks = ns.Data.lifeTap })
 	buttons.LifeTap.spellID = tap
 	buttons.LifeTap:SetAttribute("spell", tap)
-
-	buttons.Ritual:SetAttribute("type2", ns.hasPortal and "spell" or NOOP)
-	buttons.Ritual:SetAttribute("spell2", ns.Data.portalOfSummoning)
 
 	ns:Layout()
 	if ns.UpdateSummonQueue then ns:UpdateSummonQueue() end
@@ -956,8 +962,6 @@ function ns:UpdateUsable()
 	end
 	UpdateUsable(buttons.Mount, buttons.Mount.spellID)
 	UpdateUsable(buttons.LifeTap, buttons.LifeTap.spellID)
-	if ns.hasRitual then UpdateUsable(buttons.Ritual, ns.Data.ritualOfSummoning, true) end
-	SetSpellCooldown(buttons.Ritual, ns.hasPortal and ns.Data.portalOfSummoning or nil)
 end
 
 -- Re-tint the Control menu when the fear alert changes. Called directly rather than
@@ -1001,12 +1005,10 @@ function ns:UpdateVisuals()
 	local mount = buttons.Mount
 	mount.icon:SetTexture(SpellIcon(mount.spellID) or 136103)
 
-	buttons.Ritual.icon:SetTexture(SpellIcon(ns.Data.ritualOfSummoning) or 136223)
-
 	buttons.LifeTap.icon:SetTexture(SpellIcon(buttons.LifeTap.spellID) or 136126)
 	ns:UpdateLifeTapGlow()
 
-	for _, key in ipairs({ "Healthstone", "Soulstone", "WeaponStone", "LifeTap", "Mount", "Ritual" }) do
+	for _, key in ipairs({ "Healthstone", "Soulstone", "WeaponStone", "LifeTap", "Mount" }) do
 		UpdateHotkey(buttons[key])
 	end
 	ns:UpdateUsable()

@@ -19,8 +19,6 @@ for binding, label in pairs({
 	["GrimoireDemonsButton:LeftButton"] = "Summon default demon",
 	["GrimoireDemonsButton:RightButton"] = "Demon menu",
 	["GrimoireMountButton:LeftButton"] = "Mount",
-	["GrimoireRitualButton:LeftButton"] = "Ritual of Summoning",
-	["GrimoireRitualButton:RightButton"] = "Portal of Summoning",
 	["GrimoireSummonRow1:LeftButton"] = "Summon next in queue",
 }) do
 	_G["BINDING_NAME_CLICK " .. binding] = label
@@ -253,6 +251,23 @@ SlashCmdList.GRIMOIRE = function(msg)
 			end
 		end
 		ns.Print("Spellbook: " .. (#found > 0 and table.concat(found, ", ") or "no stone spells found"))
+		ns:Refresh()
+	elseif cmd == "mount" then
+		ns:ScanSpells()
+		local checks = {}
+		for _, id in ipairs(ns.Data.mounts) do
+			checks[#checks + 1] = ("%s %d: lenient %s, strict %s, journal %s"):format(C_Spell.GetSpellName(id) or "?", id,
+				ns.IsKnown(id) and "yes" or "no", C_SpellBook.IsSpellKnown(id) and "yes" or "no",
+				tostring(C_MountJournal and C_MountJournal.GetMountFromSpell and C_MountJournal.GetMountFromSpell(id) or "none") ..
+				(ns.JournalMount(id) and " (collected)" or ""))
+		end
+		local found = {}
+		for id, name in pairs(ns.SpellBookSpells()) do
+			if name:find("steed") then found[#found + 1] = ("%s = %d"):format(name, id) end
+		end
+		ns.Print(("Mount button: %s  [%s]"):format(ns.mount and ((C_Spell.GetSpellName(ns.mount) or "?") .. " " .. ns.mount) or "none",
+			table.concat(checks, "; ")))
+		ns.Print("Spellbook: " .. (#found > 0 and table.concat(found, ", ") or "no steed spells found"))
 		ns:Refresh()
 	elseif cmd == "queue" then
 		if ns.ToggleSummonQueue then ns:ToggleSummonQueue() end

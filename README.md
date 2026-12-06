@@ -9,11 +9,10 @@ A warlock helper for **World of Warcraft: Forever**, in the spirit of Necrosis.
 - **Soulstone:** creates the stone, or uses it on your mouseover, then your target, then yourself. A 30-minute timer warns you before it expires. Optionally announces the soulstone to your group and whispers the target.
 - **Weapon stone:** left-click for Firestone, right-click for Spellstone. Creates the stone or applies it to your main hand, and glows when the enchant is missing or about to expire.
 - **Curse and Bane menus:** left-click casts your default, right-click opens the menu. In the menu, left-click a spell to cast it and make it the new default, or right-click to cast it once without changing the default. Banes are separate in Forever.
-- **Buff menu:** Demon Armor/Skin, Soul Link, Demonic Sacrifice, Shadow Ward, Unending Breath, Detect Invisibility, Eye of Kilrogg, Sense Demons. Glows when you have no armor on, or when it has a minute left.
-- **Crowd control menu:** Banish, Fear, Howl of Terror, Subjugate Demon, Death Coil. Glows when your target can be banished or subjugated.
-- **Demon menu:** the demons you know. Shift-click casts Fel Domination first.
-- **Mount button:** your best warlock mount, Dreadsteed or Felsteed.
-- **Summoning:** left-click Ritual of Summoning, right-click Portal of Summoning, with a group announcement.
+- **Buff menu:** Demon Armor/Skin, Soul Link, Demonic Sacrifice, Shadow Ward, Unending Breath, Detect Invisibility, Eye of Kilrogg, Sense Demons, plus Ritual of Summoning (on your target, with a group announcement) and Portal of Summoning. The summoning spells cast once and never become the default. Glows when you have no armor on, or when it has a minute left.
+- **Crowd control menu:** Banish, Fear, Howl of Terror, Death Coil. Glows when your target can be banished or subjugated.
+- **Demon menu:** the demons you know, plus Subjugate Demon (cast once, never the default). Shift-click a demon to cast Fel Domination first.
+- **Mount button:** your best warlock mount, Dreadsteed or Felsteed, summoned from the Mount Journal.
 - **Requests:** collects summon requests ("123", "summon") and healthstone requests ("hs") from group chat and whispers. Click a name to target and summon them, or to open a trade with a healthstone. It shows offline, dead, and already-summoned players, and syncs with other Grimoire warlocks.
 - **Warlocks panel** (shift-click the book, or `/grim raid`): every Grimoire warlock in your group, their curse, and who holds their soulstone. The leader or an assistant can click a curse to assign it, and that warlock's curse button switches to it.
 - **Life Tap button:** shows mana per tap and taps to full. Out of combat it glows when your mana is low and your health is high.

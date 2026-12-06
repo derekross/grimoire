@@ -173,6 +173,47 @@ end
 ns.known = {}  -- stone family -> { rank = n, spellID = id }
 ns.demons = {} -- ordered list of known demon entries from ns.Data.demons
 
+-- Every learned spell in the spellbook: spellID -> name. Unlearned (future) spells are left out.
+function ns.SpellBookSpells()
+	local spells = {}
+	local bank = Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+	local futureType = Enum.SpellBookItemType and Enum.SpellBookItemType.FutureSpell
+	for line = 1, (C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetNumSpellBookSkillLines() or 0) do
+		local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
+		if info and info.itemIndexOffset and info.numSpellBookItems then
+			for index = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
+				local item = C_SpellBook.GetSpellBookItemInfo(index, bank)
+				if item and item.spellID and item.name and (not futureType or item.itemType ~= futureType) then
+					spells[item.spellID] = item.name
+				end
+			end
+		end
+	end
+	return spells
+end
+
+-- Mount journal ID for a mount spell the player has collected, or nil.
+function ns.JournalMount(spellID)
+	local journal = C_MountJournal
+	if not (journal and journal.GetMountFromSpell and journal.GetMountInfoByID) then return nil end
+	local mountID = journal.GetMountFromSpell(spellID)
+	if not mountID then return nil end
+	local isCollected = select(11, journal.GetMountInfoByID(mountID))
+	return isCollected and mountID or nil
+end
+
+-- The best warlock mount the player has: spellID, plus a mount journal ID when the mount
+-- lives in Collections rather than the spellbook. Forever's client keeps Felsteed in the
+-- mount journal; casting it as a spell from a secure button does nothing.
+function ns.FindMount()
+	local book = ns.SpellBookSpells()
+	for _, id in ipairs(ns.Data.mounts) do
+		local mountID = ns.JournalMount(id)
+		if mountID then return id, mountID end
+		if book[id] or C_SpellBook.IsSpellKnown(id) then return id end
+	end
+end
+
 function ns:ScanSpells()
 	for family, ranks in pairs(ns.Data.stones) do
 		local best
@@ -188,6 +229,8 @@ function ns:ScanSpells()
 			table.insert(ns.demons, demon)
 		end
 	end
+
+	ns.mount, ns.mountJournalID = ns.FindMount()
 
 	ns.hasFelDomination = IsKnown(ns.Data.felDomination)
 	ns.hasRitual = IsKnown(ns.Data.ritualOfSummoning)
@@ -585,6 +628,15 @@ local function OnLogin()
 	if GrimoireDB.roundButtons == false then GrimoireDB.ringStyle = GrimoireDB.ringStyle or "square" end
 	GrimoireDB.roundButtons = nil -- replaced by ringStyle
 	GrimoireDB = CopyDefaults(ns.defaults, GrimoireDB)
+	-- 0.2.6: Subjugate Demon (Control entry 4) moved to the Demons menu and the Summoning
+	-- button into Buffs. Menu defaults are saved by position, so Death Coil shifts 5 -> 4.
+	if not GrimoireDB.menuLayout026 then
+		local control = GrimoireDB.defaults.Control
+		if control == 4 then GrimoireDB.defaults.Control = nil
+		elseif control == 5 then GrimoireDB.defaults.Control = 4 end
+		GrimoireDB.hidden.Ritual = nil
+		GrimoireDB.menuLayout026 = true
+	end
 	GrimoireCharDB = GrimoireCharDB or {}
 	ns.db = GrimoireDB
 	ns.char = GrimoireCharDB
@@ -627,7 +679,7 @@ ns:On("SPELLS_CHANGED", function()
 	ns:Refresh()
 end)
 -- A new rank can land after SPELLS_CHANGED has fired; rescan once the spellbook has settled.
-for _, event in ipairs({ "LEARNED_SPELL_IN_TAB", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_LEVEL_UP" }) do
+for _, event in ipairs({ "LEARNED_SPELL_IN_TAB", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_LEVEL_UP", "NEW_MOUNT_ADDED" }) do
 	ns:On(event, function()
 		C_Timer.After(1, function() ns:ScanSpells(); ns:Refresh() end)
 	end)

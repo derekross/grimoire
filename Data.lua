@@ -65,6 +65,9 @@ ns.Data = {
 		{ ranks = { 132, 2970, 11743 } },                      -- Detect Invisibility
 		{ ranks = { 126 } },                                   -- Eye of Kilrogg
 		{ ranks = { 5500 } },                                  -- Sense Demons
+		-- Summoning lives here too; these cast once and never become the Buffs default.
+		{ ranks = { 698 }, ritual = true, shard = true, noDefault = true },        -- Ritual of Summoning
+		{ ranks = { 437169 }, ritual = true, portal = true, noDefault = true },    -- Portal of Summoning
 	},
 	-- Armor auras for the "no armor" reminder.
 	armor = { 687, 696, 706, 1086, 11733, 11734, 11735 },
