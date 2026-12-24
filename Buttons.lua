@@ -261,7 +261,7 @@ local function CreateMenu(key, entries, mode, opts)
 				AddHint("Left-click: cast and make it the default")
 				AddHint("Right-click: cast once, keep the default")
 			end
-			if opts.demon and not entry.subjugate and ns.hasFelDomination then AddHint("Shift-click: Fel Domination first") end
+			if opts.demon and not entry.noFelDomination and ns.hasFelDomination then AddHint("Shift-click: Fel Domination first") end
 			GameTooltip:Show()
 		end)
 		if entry.ritual then
@@ -606,13 +606,15 @@ function ns:CreateBar()
 	local controlEntries, demonEntries, subjugate = {}, {}, nil
 	for _, entry in ipairs(ns.Data.control) do
 		if entry.subjugate then
-			subjugate = setmetatable({ noDefault = true }, { __index = entry }) -- cast once, never the default
+			subjugate = setmetatable({ noDefault = true, noFelDomination = true }, { __index = entry }) -- cast once, never the default
 		else
 			table.insert(controlEntries, entry)
 		end
 	end
 	for _, entry in ipairs(ns.Data.demons) do table.insert(demonEntries, entry) end
 	if subjugate then table.insert(demonEntries, subjugate) end
+	-- Last, so keys bound to the other entries don't shift.
+	for _, entry in ipairs(ns.Data.greaterDemons) do table.insert(demonEntries, entry) end
 	local control = CreateMenu("Control", controlEntries, "default")
 	local demons = CreateMenu("Demons", demonEntries, "default", { demon = true })
 	-- Every menu: left-click casts the default, right-click picks another.
@@ -734,7 +736,7 @@ end
 
 local function DemonMacro(spellID, entry)
 	local summon = C_Spell.GetSpellName(spellID)
-	if ns.hasFelDomination and not (entry and entry.subjugate) then
+	if ns.hasFelDomination and not (entry and entry.noFelDomination) then
 		return ("/cast [mod:shift] %s\n/cast %s"):format(C_Spell.GetSpellName(ns.Data.felDomination), summon)
 	end
 	return "/cast " .. summon
@@ -850,11 +852,19 @@ function ns:UpdateSecure()
 	if InCombatLockdown() or not bar then return end
 	SetStoneAction(buttons.Healthstone, "1", "healthstone")
 	SetStoneAction(buttons.Soulstone, "1", "soulstone")
-	local soulstone = StoneItem("soulstone")
+	-- With no stone in the bags the macro both uses and creates. Secure attributes are
+	-- frozen in combat, so a stone made mid-fight must still be usable from the button:
+	-- the /use line does nothing until the stone exists, then the /cast line is refused.
+	local soulstone, known = StoneItem("soulstone"), ns.known.soulstone
+	local use = "/use [@mouseover,help,nodead][@target,help,nodead][@player] item:%d"
 	if soulstone then
 		buttons.Soulstone:SetAttribute("type1", "macro")
+		buttons.Soulstone:SetAttribute("macrotext1", use:format(soulstone))
+	elseif known then
+		local create = C_Spell.GetSpellName(known.spellID)
+		buttons.Soulstone:SetAttribute("type1", "macro")
 		buttons.Soulstone:SetAttribute("macrotext1",
-			("/use [@mouseover,help,nodead][@target,help,nodead][@player] item:%d"):format(soulstone))
+			use:format(KnownItem("soulstone")) .. (create and ("\n/cast " .. create) or ""))
 	end
 
 	local ws = buttons.WeaponStone
@@ -950,7 +960,12 @@ function ns:UpdateUsable()
 	for _, main in pairs(ns.menus) do
 		for _, b in ipairs(main.items) do
 			if b.spellID then
-				UpdateUsable(b, b.spellID, b.entry.shard)
+				local reagent = b.entry.reagent
+				if reagent and C_Item.GetItemCount(reagent) == 0 then
+					Style.SetUsable(b, "unusable")
+				else
+					UpdateUsable(b, b.spellID, b.entry.shard)
+				end
 				SetSpellCooldown(b, b.spellID)
 			end
 		end

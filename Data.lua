@@ -94,4 +94,10 @@ ns.Data = {
 		{ spell = 713, family = "Incubus", shard = true },
 		{ spell = 691, family = "Felhunter", shard = true },
 	},
+	-- Also in the Demons menu. These cost a reagent item (not a shard), have an hour's
+	-- cooldown, and Fel Domination doesn't affect them.
+	greaterDemons = {
+		{ ranks = { 1122 }, reagent = 5565, noDefault = true, noFelDomination = true },   -- Inferno (Infernal Stone)
+		{ ranks = { 18540 }, reagent = 16583, noDefault = true, noFelDomination = true }, -- Ritual of Doom (Demonic Figurine)
+	},
 }
