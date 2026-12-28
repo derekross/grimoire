@@ -62,7 +62,8 @@ ns.menus = {}
 
 -- Bar order. Keys double as button name parts and option keys.
 -- Buffs sits last, at the top of the ring, so its long menu (which holds Summoning) has room.
-local ORDER = { "Book", "Healthstone", "Soulstone", "WeaponStone", "Curses", "Banes", "LifeTap", "Control", "Demons", "Mount", "Buffs" }
+-- Mount has no menu, so it takes the lower-left spot, where Control's menu ran off the screen.
+local ORDER = { "Book", "Healthstone", "Soulstone", "WeaponStone", "Curses", "Banes", "LifeTap", "Mount", "Demons", "Control", "Buffs" }
 ns.buttonOrder = ORDER
 
 ns.buttonTitles = {

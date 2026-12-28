@@ -59,7 +59,7 @@ ns.Data = {
 	buffs = {
 		{ ranks = { 706, 1086, 11733, 11734, 11735 }, fallback = { 687, 696 } }, -- Demon Armor, else Demon Skin
 		{ ranks = { 19028 } },                                 -- Soul Link (talent)
-		{ ranks = { 18788 } },                                 -- Demonic Sacrifice (talent)
+		{ ranks = { 18788 }, noDefault = true },               -- Demonic Sacrifice (talent); never the default, so a stray click can't cost you the pet
 		{ ranks = { 6229, 11739, 11740, 28610 } },             -- Shadow Ward
 		{ ranks = { 5697 } },                                  -- Unending Breath
 		{ ranks = { 132, 2970, 11743 } },                      -- Detect Invisibility
