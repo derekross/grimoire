@@ -543,6 +543,7 @@ function ns:CreateBar()
 		if ns.db.tradeOnRightClick and StoneItem("healthstone") then
 			table.insert(hints, "Right-click: trade to your target")
 		end
+		if ns.known.healthstone then table.insert(hints, "Right-click in combat: create") end
 		if ns:IsOutdated("healthstone") then
 			table.insert(hints, "Shift-right-click: delete the old stone")
 		end
@@ -735,6 +736,43 @@ local function SetStoneAction(btn, suffix, family)
 	end
 end
 
+-- Firestone and Spellstone: one macro that applies or creates, because secure attributes are
+-- frozen in combat and the button couldn't switch when a stone is used or made mid-fight.
+-- With a stone, "/use 16" puts it on the main hand and that cast makes the /cast line fail;
+-- with none, the first two lines do nothing and the stone is created.
+local function SetWeaponStoneAction(btn, suffix, family)
+	local known = ns.known[family]
+	local create = known and C_Spell.GetSpellName(known.spellID)
+	if not create then return SetStoneAction(btn, suffix, family) end
+	local item, best = StoneItem(family), ns.Data.stones[family][known.rank].item
+	local lines = { "/use item:" .. (item or best), "/use " .. INVSLOT_MAINHAND, "/cast " .. create }
+	if item and item ~= best then -- an older stone in the bags; the next one made will be the best rank
+		table.insert(lines, 2, "/use item:" .. best)
+	end
+	btn:SetAttribute("type" .. suffix, "macro")
+	btn:SetAttribute("macrotext" .. suffix, table.concat(lines, "\n"))
+end
+
+-- Secure attributes are frozen in combat, so the button can't switch between use and create
+-- when a stone is eaten or made mid-fight. Right-click always creates in combat (out of
+-- combat it trades), and with no stone in the bags left-click uses one if it exists by then,
+-- otherwise creates it.
+local function SetHealthstoneAction(btn)
+	SetStoneAction(btn, "1", "healthstone")
+	local known = ns.known.healthstone
+	local create = known and C_Spell.GetSpellName(known.spellID)
+	btn:SetAttribute("type2", create and "macro" or NOOP)
+	btn:SetAttribute("macrotext2", create and ("/cast [combat] " .. create) or nil)
+	if create and not StoneItem("healthstone") then
+		local rank = ns.Data.stones.healthstone[known.rank]
+		local lines = { "/use item:" .. rank.item }
+		for _, item in ipairs(rank.alt) do table.insert(lines, "/use item:" .. item) end
+		table.insert(lines, "/cast " .. create)
+		btn:SetAttribute("type1", "macro")
+		btn:SetAttribute("macrotext1", table.concat(lines, "\n"))
+	end
+end
+
 local function DemonMacro(spellID, entry)
 	local summon = C_Spell.GetSpellName(spellID)
 	if ns.hasFelDomination and not (entry and entry.noFelDomination) then
@@ -851,7 +889,7 @@ end
 
 function ns:UpdateSecure()
 	if InCombatLockdown() or not bar then return end
-	SetStoneAction(buttons.Healthstone, "1", "healthstone")
+	SetHealthstoneAction(buttons.Healthstone)
 	SetStoneAction(buttons.Soulstone, "1", "soulstone")
 	-- With no stone in the bags the macro both uses and creates. Secure attributes are
 	-- frozen in combat, so a stone made mid-fight must still be usable from the button:
@@ -869,8 +907,8 @@ function ns:UpdateSecure()
 	end
 
 	local ws = buttons.WeaponStone
-	SetStoneAction(ws, "1", "firestone")
-	SetStoneAction(ws, "2", "spellstone")
+	SetWeaponStoneAction(ws, "1", "firestone")
+	SetWeaponStoneAction(ws, "2", "spellstone")
 	ws:SetAttribute("target-slot", INVSLOT_MAINHAND) -- the stone needs a weapon target, like poisons
 
 	for key, main in pairs(ns.menus) do
